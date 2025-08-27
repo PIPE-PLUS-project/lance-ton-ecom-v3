@@ -1,0 +1,200 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// Note that some adapters may set a maximum length for the String type by default, please ensure your strings are long
+// enough when changing adapters.
+// See https://www.prisma.io/docs/orm/reference/prisma-schema-reference#string for more information
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Session {
+  id            String    @id
+  shop          String    @unique
+  state         String
+  isOnline      Boolean   @default(false)
+  scope         String?
+  expires       DateTime?
+  accessToken   String
+  userId        BigInt?
+  firstName     String?
+  lastName      String?
+  email         String?
+  accountOwner  Boolean   @default(false)
+  locale        String?
+  collaborator  Boolean?  @default(false)
+  emailVerified Boolean?  @default(false)
+
+  // Relations avec tracking
+  shopTracking ShopTracking?
+}
+
+// ═══════ MODÈLES DE TRACKING ═══════
+
+// Informations générales de la boutique et tracking principal
+model ShopTracking {
+  id                    String   @id @default(cuid())
+  shop                  String   @unique // Domaine Shopify (ex: boutique.myshopify.com)
+  
+  // Installation ID (unique pour chaque installation)
+  installationId        String?  @unique
+  
+  // Timestamps principaux
+  firstVisit            DateTime @default(now())
+  lastActivity          DateTime @updatedAt
+  
+  // Statuts
+  isAppInstalled        Boolean  @default(false)
+  appInstalledAt        DateTime?
+  onboardingCompleted   Boolean  @default(false)
+  onboardingCompletedAt DateTime?
+  
+  // Relations
+  session               Session?      @relation(fields: [shop], references: [shop])
+  pageVisits            PageVisit[]
+  onboardingData        OnboardingData?
+  successInteractions   SuccessPageInteraction[]
+  clientData            ClientData?
+  appointments          AppointmentTracking[]
+  
+  @@map("shop_tracking")
+}
+
+// Tracking des visites sur les pages d'accueil
+model PageVisit {
+  id              String   @id @default(cuid())
+  shop            String
+  
+  // Type de page
+  pageType        String   // "landing_external", "shopify_install", "app_home"
+  
+  // URL et paramètres
+  fullUrl         String?
+  utmSource       String?
+  utmMedium       String?
+  utmCampaign     String?
+  utmContent      String?
+  utmTerm         String?
+  additionalParams Json?   // Autres paramètres URL sous forme JSON
+  
+  // Timestamps
+  firstVisit      DateTime @default(now())
+  lastVisit       DateTime @updatedAt
+  visitCount      Int      @default(1)
+  
+  // Navigation
+  userAgent       String?
+  referrer        String?
+  ipAddress       String?
+  
+  // Relations
+  shopTracking    ShopTracking @relation(fields: [shop], references: [shop])
+  
+  @@map("page_visits")
+  @@index([shop, pageType])
+}
+
+// Données du formulaire d'installation
+model OnboardingData {
+  id              String   @id @default(cuid())
+  shop            String   @unique
+  
+  // Installation ID associé
+  installationId  String?
+  
+  // Données formulaire
+  niche           String
+  email           String
+  isAuthorized    Boolean
+  
+  // Timestamps
+  submittedAt     DateTime @default(now())
+  lastModified    DateTime @updatedAt
+  
+  // Relations
+  shopTracking    ShopTracking @relation(fields: [shop], references: [shop])
+  
+  @@map("onboarding_data")
+}
+
+// Interactions sur la page de succès
+model SuccessPageInteraction {
+  id              String   @id @default(cuid())
+  shop            String
+  
+  // Type d'interaction
+  interactionType String   // "banner_dismiss", "link_click", "button_click"
+  element         String   // "pin_banner", "rdv_activer", "guide_mohamed", etc.
+  
+  
+  // Données interaction
+  isFirstTime     Boolean  @default(true)
+  clickCount      Int      @default(1)
+  
+  // Timestamps
+  firstInteraction DateTime @default(now())
+  lastInteraction  DateTime @updatedAt
+  
+  // Relations
+  shopTracking    ShopTracking @relation(fields: [shop], references: [shop])
+  
+  @@map("success_page_interactions")
+  @@unique([shop, element]) // Un seul enregistrement par élément par boutique
+}
+
+// Données client depuis Firestore
+model ClientData {
+  id                    String   @id @default(cuid())
+  shop                  String   @unique
+  
+  // Données client de base
+  nom                   String?
+  prenom                String?
+  email                 String?
+  formule               String?  // "15", "25", "50" produits
+  paysDomiciliation     String?
+  
+  // Données dynamiques depuis Firestore
+  additionalData        Json?    // Stockage flexible pour nouvelles données
+  
+  // Timestamps
+  createdAt             DateTime @default(now())
+  lastSyncFromFirestore DateTime @updatedAt
+  
+  // Relations
+  shopTracking          ShopTracking @relation(fields: [shop], references: [shop])
+  
+  @@map("client_data")
+}
+
+// Tracking des rendez-vous
+model AppointmentTracking {
+  id              String   @id @default(cuid())
+  shop            String
+  
+  // Type de RDV
+  appointmentType String   // "rdv_activer_boutique", "rdv_conseiller"
+  
+  // Statut
+  hasParticipated Boolean  @default(false)
+  status          String?  // "scheduled", "completed", "cancelled", "no_show"
+  issue           String?  // Résultat ou problème rencontré
+  
+  // Dates
+  scheduledAt     DateTime?
+  participatedAt  DateTime?
+  
+  // Timestamps
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  
+  // Relations
+  shopTracking    ShopTracking @relation(fields: [shop], references: [shop])
+  
+  @@map("appointment_tracking")
+}
