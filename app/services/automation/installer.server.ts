@@ -12,6 +12,7 @@ import { createGoogleDriveService } from '../external/google-drive.server';
 import { createGoHighLevelService } from '../external/gohighlevel.server';
 import { trackingService } from '../tracking.server';
 import { getShopDomainFromAdmin, cleanNiche } from '../../utils/constants.server';
+import { createLogger } from '../../utils/logger.server';
 import type { SupportedNiche, SupportedFormula } from '../../utils/constants.server';
 
 export interface ClientInput {
@@ -60,6 +61,7 @@ export class InstallerService {
   private config: InstallationConfig;
   private installationId: string;
   private results: InstallationResult;
+  private logger = createLogger('Installer');
 
   constructor(config: InstallationConfig) {
     this.config = config;
@@ -86,9 +88,9 @@ export class InstallerService {
     const startTime = Date.now();
     
     try {
-      console.log(`[Installer] 🚀 Début installation ${this.installationId} pour ${this.config.shopDomain}`);
-      console.log(`[Installer] Client: ${this.config.client.prenom} ${this.config.client.nom}`);
-      console.log(`[Installer] Niche: ${this.config.niche} - Formule: ${this.config.formule}`);
+      this.logger.info(`🚀 Début installation ${this.installationId} pour ${this.config.shopDomain}`);
+      this.logger.info(`Client: ${this.config.client.prenom} ${this.config.client.nom}`);
+      this.logger.info(`Niche: ${this.config.niche} - Formule: ${this.config.formule}`);
 
       // Sauvegarder l'installation ID dans le tracking
       await trackingService.saveInstallationId(this.config.shopDomain, this.installationId);
@@ -138,20 +140,20 @@ export class InstallerService {
       
       this.results.success = criticalSuccess && this.results.stats.successRate >= 60;
 
-      console.log(`[Installer] ✅ Installation terminée: ${this.results.success ? 'SUCCÈS' : 'ÉCHEC'}`);
-      console.log(`[Installer] Stats: ${this.results.stats.modulesSuccessful}/${this.results.stats.modulesTotal} modules (${this.results.stats.successRate}%)`);
-      console.log(`[Installer] Durée: ${Math.round(this.results.duration / 1000)}s`);
+      this.logger.info(`✅ Installation terminée: ${this.results.success ? 'SUCCÈS' : 'ÉCHEC'}`);
+      this.logger.info(`Stats: ${this.results.stats.modulesSuccessful}/${this.results.stats.modulesTotal} modules (${this.results.stats.successRate}%)`);
+      this.logger.info(`Durée: ${Math.round(this.results.duration / 1000)}s`);
 
       // Envoyer les notifications externes (non bloquant)
       this.sendExternalNotifications().catch(error => {
-        console.error('[Installer] Erreur notifications externes:', error);
+        this.logger.error('Erreur notifications externes:', error);
       });
 
       return this.results;
 
     } catch (error) {
       const duration = Date.now() - startTime;
-      console.error(`[Installer] ❌ Erreur fatale installation:`, error);
+      this.logger.error(`❌ Erreur fatale installation:`, error);
       
       this.results.success = false;
       this.results.duration = duration;
@@ -170,13 +172,13 @@ export class InstallerService {
     const startTime = Date.now();
     
     try {
-      console.log(`[Installer] 📦 Module ${name} - début`);
+      this.logger.debug(`📦 Module ${name} - début`);
       
       const result = await moduleFunction();
       const duration = Date.now() - startTime;
       
       if (result && result.success !== false) {
-        console.log(`[Installer] ✅ Module ${name} - succès (${duration}ms)`);
+        this.logger.info(`✅ Module ${name} - succès (${duration}ms)`);
         return {
           success: true,
           message: result.message || `Module ${name} exécuté avec succès`,
@@ -184,7 +186,7 @@ export class InstallerService {
           data: result
         };
       } else {
-        console.log(`[Installer] ❌ Module ${name} - échec (${duration}ms)`);
+        this.logger.warn(`❌ Module ${name} - échec (${duration}ms)`);
         return {
           success: false,
           message: result?.message || `Échec du module ${name}`,
@@ -195,7 +197,7 @@ export class InstallerService {
 
     } catch (error) {
       const duration = Date.now() - startTime;
-      console.error(`[Installer] ❌ Module ${name} - exception (${duration}ms):`, error);
+      this.logger.error(`❌ Module ${name} - exception (${duration}ms):`, error);
       
       return {
         success: false,
@@ -250,7 +252,7 @@ export class InstallerService {
    */
   private async installImages(): Promise<any> {
     // Pour cette version, on simule le succès car les images sont déjà incluses dans les produits
-    console.log(`[Installer] Images déjà incluses dans les produits`);
+    this.logger.debug(`Images déjà incluses dans les produits`);
     
     return {
       success: true,
@@ -264,7 +266,7 @@ export class InstallerService {
    */
   private async installTheme(): Promise<any> {
     // Pour cette version simplifiée, on skip l'installation du thème
-    console.log(`[Installer] Installation thème skippée (version simplifiée)`);
+    this.logger.debug(`Installation thème skippée (version simplifiée)`);
     
     return {
       success: true,
@@ -281,7 +283,7 @@ export class InstallerService {
       const ghlService = createGoHighLevelService();
       
       if (ghlService.isConfigured()) {
-        console.log(`[Installer] 📤 Envoi notification GoHighLevel`);
+        this.logger.debug(`📤 Envoi notification GoHighLevel`);
         
         const notificationData = {
           installationId: this.installationId,
@@ -304,13 +306,13 @@ export class InstallerService {
         };
 
         await ghlService.sendInstallationNotification(notificationData);
-        console.log(`[Installer] ✅ Notification GoHighLevel envoyée`);
+        this.logger.info(`✅ Notification GoHighLevel envoyée`);
       } else {
-        console.log(`[Installer] ⚠️ GoHighLevel non configuré - notification skippée`);
+        this.logger.warn(`⚠️ GoHighLevel non configuré - notification skippée`);
       }
 
     } catch (error) {
-      console.error(`[Installer] ❌ Erreur notifications externes:`, error);
+      this.logger.error(`❌ Erreur notifications externes:`, error);
     }
   }
 
@@ -353,6 +355,8 @@ export function createInstaller(config: InstallationConfig): InstallerService {
  * Service de traitement des données client
  */
 export class ClientProcessorService {
+  private logger = createLogger('ClientProcessor');
+  
   /**
    * Traiter et valider les données client
    */
@@ -363,7 +367,7 @@ export class ClientProcessorService {
     message?: string;
   }> {
     try {
-      console.log(`[ClientProcessor] Traitement client: ${clientData.prenom} ${clientData.nom}`);
+      this.logger.info(`Traitement client: ${clientData.prenom} ${clientData.nom}`);
 
       // Valider les données
       const validation = this.validateClientData(clientData);
@@ -377,11 +381,11 @@ export class ClientProcessorService {
 
       // Obtenir le domaine de la boutique
       const shopDomain = await getShopDomainFromAdmin(session.admin || session);
-      console.log(`[ClientProcessor] Shop domain: ${shopDomain}`);
+      this.logger.debug(`Shop domain: ${shopDomain}`);
 
       // Nettoyer et valider la niche
       const cleanedNiche = cleanNiche(clientData.niche);
-      console.log(`[ClientProcessor] Niche: "${clientData.niche}" -> "${cleanedNiche}"`);
+      this.logger.debug(`Niche: "${clientData.niche}" -> "${cleanedNiche}"`);
 
       // Récupérer le contenu CSV (simulé pour cette version)
       const csvContent = await this.getCsvContent(cleanedNiche, clientData.formule);
@@ -402,7 +406,7 @@ export class ClientProcessorService {
       };
 
     } catch (error) {
-      console.error(`[ClientProcessor] Erreur traitement:`, error);
+      this.logger.error(`Erreur traitement:`, error);
       return {
         success: false,
         error: error instanceof Error ? error.message : 'Erreur traitement inconnue',
@@ -439,12 +443,102 @@ export class ClientProcessorService {
   }
 
   /**
-   * Récupérer le contenu CSV (simulé)
+   * Récupérer le contenu CSV depuis Google Drive ou générer un CSV de fallback
    */
   private async getCsvContent(niche: SupportedNiche, formule: SupportedFormula): Promise<string> {
-    // Pour cette version, on simule un CSV basique
-    // Dans la version complète, ceci récupérerait le vraie CSV depuis Google Drive
-    
+    try {
+      // Essayer de récupérer le CSV depuis Google Drive
+      const googleDriveService = createGoogleDriveService();
+      
+      if (googleDriveService.isConfigured()) {
+        // Construire l'ID du fichier basé sur la niche et la formule
+        // Format: niche-formule.csv (exemple: sports-15.csv, beaute-50.csv)
+        const fileId = this.getGoogleDriveFileId(niche, formule);
+        
+        if (fileId) {
+          this.logger.debug(`Tentative récupération CSV Google Drive: ${fileId}`);
+          
+          const result = await googleDriveService.getFile(fileId, true);
+          
+          if (result.success && result.data?.content) {
+            this.logger.info(`CSV récupéré depuis Google Drive (${result.data.size} bytes)`);
+            return result.data.content;
+          } else {
+            this.logger.warn(`Échec récupération Google Drive: ${result.error}`);
+          }
+        } else {
+          this.logger.warn(`Aucun ID de fichier Google Drive défini pour ${niche}-${formule}`);
+        }
+      } else {
+        this.logger.warn(`Google Drive non configuré - utilisation du CSV de fallback`);
+      }
+      
+      // Fallback: générer un CSV basique
+      return this.generateFallbackCsv(niche, formule);
+      
+    } catch (error) {
+      this.logger.error(`Erreur récupération CSV:`, error);
+      // En cas d'erreur, utiliser le fallback
+      return this.generateFallbackCsv(niche, formule);
+    }
+  }
+
+  /**
+   * Obtenir l'ID Google Drive pour un fichier CSV basé sur niche/formule
+   */
+  private getGoogleDriveFileId(niche: SupportedNiche, formule: SupportedFormula): string | null {
+    // Mapping des fichiers CSV par niche et formule
+    // Ces IDs devraient être configurés via des variables d'environnement
+    const fileMapping: Record<string, Record<string, string>> = {
+      sports: {
+        '15': process.env.CSV_SPORTS_15_DRIVE_ID || '',
+        '50': process.env.CSV_SPORTS_50_DRIVE_ID || ''
+      },
+      beaute: {
+        '15': process.env.CSV_BEAUTE_15_DRIVE_ID || '',
+        '50': process.env.CSV_BEAUTE_50_DRIVE_ID || ''
+      },
+      maison: {
+        '15': process.env.CSV_MAISON_15_DRIVE_ID || '',
+        '50': process.env.CSV_MAISON_50_DRIVE_ID || ''
+      },
+      tech: {
+        '15': process.env.CSV_TECH_15_DRIVE_ID || '',
+        '50': process.env.CSV_TECH_50_DRIVE_ID || ''
+      },
+      mode: {
+        '15': process.env.CSV_MODE_15_DRIVE_ID || '',
+        '50': process.env.CSV_MODE_50_DRIVE_ID || ''
+      },
+      cuisine: {
+        '15': process.env.CSV_CUISINE_15_DRIVE_ID || '',
+        '50': process.env.CSV_CUISINE_50_DRIVE_ID || ''
+      },
+      jardin: {
+        '15': process.env.CSV_JARDIN_15_DRIVE_ID || '',
+        '50': process.env.CSV_JARDIN_50_DRIVE_ID || ''
+      },
+      animaux: {
+        '15': process.env.CSV_ANIMAUX_15_DRIVE_ID || '',
+        '50': process.env.CSV_ANIMAUX_50_DRIVE_ID || ''
+      },
+      bebe: {
+        '15': process.env.CSV_BEBE_15_DRIVE_ID || '',
+        '50': process.env.CSV_BEBE_50_DRIVE_ID || ''
+      },
+      auto: {
+        '15': process.env.CSV_AUTO_15_DRIVE_ID || '',
+        '50': process.env.CSV_AUTO_50_DRIVE_ID || ''
+      }
+    };
+
+    return fileMapping[niche]?.[formule] || null;
+  }
+
+  /**
+   * Générer un CSV de fallback quand Google Drive n'est pas disponible
+   */
+  private generateFallbackCsv(niche: SupportedNiche, formule: SupportedFormula): string {
     const products = Array.from({ length: parseInt(formule) }, (_, i) => ({
       title: `Produit ${niche} ${i + 1}`,
       price: (19.99 + Math.random() * 30).toFixed(2),

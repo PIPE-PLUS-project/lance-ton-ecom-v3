@@ -3,6 +3,8 @@
  * @module services/shopify/pages
  */
 
+import { ImportResult } from '../../utils/types.server';
+
 export interface PageCreateOptions {
   title: string;
   content: string;
@@ -11,15 +13,6 @@ export interface PageCreateOptions {
   templateSuffix?: string;
 }
 
-export interface PagesImportResult {
-  success: boolean;
-  message: string;
-  stats?: {
-    pagesCreated: number;
-    duration: number;
-  };
-  error?: string;
-}
 
 /**
  * Service de gestion des pages Shopify
@@ -36,7 +29,7 @@ export class PagesService {
   /**
    * Créer les pages de base pour la boutique
    */
-  async createBasicPages(niche: string, shopName?: string): Promise<PagesImportResult> {
+  async createBasicPages(niche: string, shopName?: string): Promise<ImportResult> {
     const startTime = Date.now();
     
     try {
@@ -63,7 +56,9 @@ export class PagesService {
         success: pagesCreated > 0,
         message: `${pagesCreated} pages créées`,
         stats: {
-          pagesCreated,
+          total: pages.length,
+          created: pagesCreated,
+          failed: pages.length - pagesCreated,
           duration
         }
       };
@@ -76,7 +71,7 @@ export class PagesService {
         success: false,
         message: 'Échec de la création des pages',
         error: error instanceof Error ? error.message : 'Erreur inconnue',
-        stats: { pagesCreated: 0, duration }
+        stats: { total: 0, created: 0, failed: 0, duration }
       };
     }
   }
@@ -361,84 +356,7 @@ export class PagesService {
       .replace(/^-|-$/g, ''); // Supprimer tirets en début/fin
   }
 
-  /**
-   * Obtenir les statistiques des pages
-   */
-  async getPageStats(): Promise<{
-    totalPages: number;
-    publishedPages: number;
-    draftPages: number;
-  }> {
-    const query = `
-      query {
-        pages(first: 100) {
-          edges {
-            node {
-              id
-              isPublished
-            }
-          }
-        }
-      }
-    `;
 
-    try {
-      const response = await this.admin.graphql(query);
-      const pages = response.body.data.pages.edges.map((e: any) => e.node);
-      
-      const totalPages = pages.length;
-      const publishedPages = pages.filter((p: any) => p.isPublished).length;
-      const draftPages = totalPages - publishedPages;
-
-      return {
-        totalPages,
-        publishedPages,
-        draftPages
-      };
-    } catch (error) {
-      console.error('Erreur récupération stats pages:', error);
-      return {
-        totalPages: 0,
-        publishedPages: 0,
-        draftPages: 0
-      };
-    }
-  }
-
-  /**
-   * Supprimer une page
-   */
-  async deletePage(pageId: string): Promise<boolean> {
-    const mutation = `
-      mutation pageDelete($id: ID!) {
-        pageDelete(id: $id) {
-          deletedPageId
-          userErrors {
-            field
-            message
-          }
-        }
-      }
-    `;
-
-    try {
-      const response = await this.admin.graphql(mutation, {
-        variables: { id: pageId }
-      });
-
-      const result = response.body.data.pageDelete;
-      
-      if (result.userErrors && result.userErrors.length > 0) {
-        console.error('Erreur suppression page:', result.userErrors);
-        return false;
-      }
-
-      return !!result.deletedPageId;
-    } catch (error) {
-      console.error('Erreur GraphQL suppression page:', error);
-      return false;
-    }
-  }
 }
 
 /**

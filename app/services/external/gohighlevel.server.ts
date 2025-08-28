@@ -3,6 +3,8 @@
  * @module services/external/gohighlevel
  */
 
+import { createLogger } from '../../utils/logger.server';
+
 export interface GhlConfig {
   apiKey: string;
   locationId: string;
@@ -47,6 +49,7 @@ export interface GhlResult {
  */
 export class GoHighLevelService {
   private config: GhlConfig;
+  private logger = createLogger('GoHighLevel');
 
   constructor(config: GhlConfig) {
     this.config = config;
@@ -59,7 +62,7 @@ export class GoHighLevelService {
     const startTime = Date.now();
     
     try {
-      console.log(`[GHL] Envoi notification installation: ${data.installationId}`);
+      this.logger.info(`Envoi notification installation: ${data.installationId}`);
       
       // Préparer le payload pour GoHighLevel
       const payload = this.buildNotificationPayload(data);
@@ -78,7 +81,7 @@ export class GoHighLevelService {
 
     } catch (error) {
       const duration = Date.now() - startTime;
-      console.error(`[GHL] Erreur notification:`, error);
+      this.logger.error(`Erreur notification:`, error);
       
       return {
         success: false,
@@ -156,190 +159,12 @@ export class GoHighLevelService {
   }
 
   /**
-   * Créer ou mettre à jour un contact dans GHL
-   */
-  async createOrUpdateContact(clientData: GhlNotificationData['client'], shopDomain: string): Promise<GhlResult> {
-    const startTime = Date.now();
-    
-    try {
-      console.log(`[GHL] Création/MAJ contact: ${clientData.email}`);
-      
-      const contactPayload = {
-        firstName: clientData.prenom,
-        lastName: clientData.nom,
-        email: clientData.email,
-        source: 'shopify_lte_app',
-        tags: [
-          'LTE',
-          `Niche-${clientData.niche}`,
-          `Formule-${clientData.formule}`,
-          `Shop-${shopDomain.replace('.myshopify.com', '')}`
-        ],
-        customFields: {
-          niche: clientData.niche,
-          formule: clientData.formule,
-          shopDomain: shopDomain,
-          lastInstallation: new Date().toISOString()
-        }
-      };
-
-      const baseUrl = this.config.baseUrl || 'https://rest.gohighlevel.com/v1';
-      
-      const response = await fetch(`${baseUrl}/contacts/`, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${this.config.apiKey}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify(contactPayload)
-      });
-
-      const duration = Date.now() - startTime;
-
-      if (!response.ok) {
-        const errorText = await response.text();
-        return {
-          success: false,
-          error: `GHL Contact API error ${response.status}: ${errorText}`,
-          duration
-        };
-      }
-
-      return {
-        success: true,
-        message: 'Contact créé/mis à jour avec succès',
-        duration
-      };
-
-    } catch (error) {
-      const duration = Date.now() - startTime;
-      console.error(`[GHL] Erreur contact:`, error);
-      
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Erreur contact inconnue',
-        duration
-      };
-    }
-  }
-
-  /**
-   * Déclencher un workflow dans GHL
-   */
-  async triggerWorkflow(workflowId: string, contactEmail: string, additionalData?: any): Promise<GhlResult> {
-    const startTime = Date.now();
-    
-    try {
-      console.log(`[GHL] Déclenchement workflow ${workflowId} pour ${contactEmail}`);
-      
-      const workflowPayload = {
-        email: contactEmail,
-        eventData: additionalData || {}
-      };
-
-      const baseUrl = this.config.baseUrl || 'https://rest.gohighlevel.com/v1';
-      
-      const response = await fetch(`${baseUrl}/workflows/${workflowId}/trigger`, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${this.config.apiKey}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify(workflowPayload)
-      });
-
-      const duration = Date.now() - startTime;
-
-      if (!response.ok) {
-        const errorText = await response.text();
-        return {
-          success: false,
-          error: `GHL Workflow API error ${response.status}: ${errorText}`,
-          duration
-        };
-      }
-
-      return {
-        success: true,
-        message: 'Workflow déclenché avec succès',
-        duration
-      };
-
-    } catch (error) {
-      const duration = Date.now() - startTime;
-      console.error(`[GHL] Erreur workflow:`, error);
-      
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Erreur workflow inconnue',
-        duration
-      };
-    }
-  }
-
-  /**
    * Vérifier la configuration du service
    */
   isConfigured(): boolean {
     return !!(this.config.apiKey && this.config.locationId);
   }
 
-  /**
-   * Tester la connexion à GoHighLevel
-   */
-  async testConnection(): Promise<{ success: boolean; message: string }> {
-    try {
-      if (!this.isConfigured()) {
-        return {
-          success: false,
-          message: 'Configuration GoHighLevel manquante (API Key ou Location ID)'
-        };
-      }
-
-      const baseUrl = this.config.baseUrl || 'https://rest.gohighlevel.com/v1';
-      
-      // Test avec l'endpoint locations pour vérifier la connectivité
-      const response = await fetch(`${baseUrl}/locations/${this.config.locationId}`, {
-        method: 'GET',
-        headers: {
-          'Authorization': `Bearer ${this.config.apiKey}`,
-          'Content-Type': 'application/json'
-        }
-      });
-
-      if (response.status === 401) {
-        return {
-          success: false,
-          message: 'API Key GoHighLevel invalide'
-        };
-      }
-
-      if (response.status === 404) {
-        return {
-          success: false,
-          message: 'Location ID GoHighLevel introuvable'
-        };
-      }
-
-      if (!response.ok) {
-        return {
-          success: false,
-          message: `Erreur GoHighLevel: ${response.status}`
-        };
-      }
-
-      return {
-        success: true,
-        message: 'Connexion GoHighLevel OK'
-      };
-
-    } catch (error) {
-      return {
-        success: false,
-        message: error instanceof Error ? error.message : 'Erreur de test inconnue'
-      };
-    }
-  }
 }
 
 /**

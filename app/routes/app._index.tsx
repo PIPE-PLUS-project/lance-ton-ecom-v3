@@ -68,8 +68,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
       products: shopData.products.edges,
       collections: shopData.collections.edges,
       tracking,
-      globalStats,
-      apiKey: process.env.SHOPIFY_API_KEY || ""
+      globalStats
     });
   } catch (error) {
     console.error('Error fetching shop data:', error);
@@ -78,8 +77,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
       products: [],
       collections: [],
       tracking,
-      globalStats,
-      apiKey: process.env.SHOPIFY_API_KEY || ""
+      globalStats
     });
   }
 };

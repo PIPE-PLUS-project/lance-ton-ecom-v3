@@ -4,6 +4,7 @@
  */
 
 import { parse } from 'csv-parse/sync';
+import { ImportResult } from '../../utils/types.server';
 
 export interface ProductImportOptions {
   csvContent: string;
@@ -12,17 +13,6 @@ export interface ProductImportOptions {
   niche: string;
 }
 
-export interface ProductImportResult {
-  success: boolean;
-  message: string;
-  stats?: {
-    productsCreated: number;
-    variantsCreated: number;
-    imagesAdded: number;
-    duration: number;
-  };
-  error?: string;
-}
 
 /**
  * Service d'import de produits avec GraphQL Bulk Operations
@@ -39,7 +29,7 @@ export class ProductsService {
   /**
    * Importer des produits depuis un contenu CSV
    */
-  async importProductsFromCSV(options: ProductImportOptions): Promise<ProductImportResult> {
+  async importProductsFromCSV(options: ProductImportOptions): Promise<ImportResult> {
     const startTime = Date.now();
     
     try {
@@ -68,7 +58,9 @@ export class ProductsService {
         success: true,
         message: `Import réussi: ${stats.productsCreated} produits créés`,
         stats: {
-          ...stats,
+          total: products.length,
+          created: stats.productsCreated,
+          failed: products.length - stats.productsCreated,
           duration
         }
       };
@@ -81,7 +73,7 @@ export class ProductsService {
         success: false,
         message: 'Échec de l\'import des produits',
         error: error instanceof Error ? error.message : 'Erreur inconnue',
-        stats: { productsCreated: 0, variantsCreated: 0, imagesAdded: 0, duration }
+        stats: { total: 0, created: 0, failed: 0, duration }
       };
     }
   }
@@ -280,44 +272,6 @@ export class ProductsService {
     return images;
   }
 
-  /**
-   * Obtenir les statistiques des produits
-   */
-  async getProductStats(): Promise<{
-    totalProducts: number;
-    publishedProducts: number;
-    draftProducts: number;
-  }> {
-    const query = `
-      query {
-        products(first: 1) {
-          pageInfo {
-            hasNextPage
-          }
-        }
-        publishedProducts: products(first: 1, query: "published_status:published") {
-          pageInfo {
-            hasNextPage
-          }
-        }
-        draftProducts: products(first: 1, query: "published_status:unpublished") {
-          pageInfo {
-            hasNextPage
-          }
-        }
-      }
-    `;
-
-    const response = await this.admin.graphql(query);
-    const data = response.body.data;
-
-    // Cette requête ne donne qu'une indication - pour le vrai count il faudrait paginer
-    return {
-      totalProducts: 0, // À implémenter si nécessaire
-      publishedProducts: 0,
-      draftProducts: 0
-    };
-  }
 }
 
 /**

@@ -188,98 +188,12 @@ Focus sur les bénéfices client et l'incitation à l'achat.`;
   }
 
   /**
-   * Générer plusieurs contenus en batch
-   */
-  async generateBatch(requests: ContentGenerationOptions[]): Promise<Map<string, GenerationResult>> {
-    console.log(`[OpenAI] Génération batch de ${requests.length} contenus`);
-    
-    const results = new Map<string, GenerationResult>();
-    
-    // Traiter séquentiellement pour éviter les rate limits
-    for (const request of requests) {
-      const key = `${request.type}_${request.context.title}`;
-      
-      try {
-        const result = await this.generateContent(request);
-        results.set(key, result);
-        
-        // Pause pour éviter les rate limits
-        await new Promise(resolve => setTimeout(resolve, 1000));
-        
-      } catch (error) {
-        results.set(key, {
-          success: false,
-          error: error instanceof Error ? error.message : 'Erreur batch inconnue'
-        });
-      }
-    }
-    
-    return results;
-  }
-
-  /**
-   * Optimiser du contenu existant
-   */
-  async optimizeContent(originalContent: string, context: ContentGenerationOptions['context']): Promise<GenerationResult> {
-    return await this.generateContent({
-      type: 'product_description', // Type par défaut
-      context: {
-        ...context,
-        title: `Optimisation: ${context.title}`
-      }
-    });
-  }
-
-  /**
    * Vérifier la configuration du service
    */
   isConfigured(): boolean {
     return !!this.config.apiKey;
   }
 
-  /**
-   * Tester la connexion à OpenAI
-   */
-  async testConnection(): Promise<{ success: boolean; message: string }> {
-    try {
-      if (!this.isConfigured()) {
-        return {
-          success: false,
-          message: 'API Key OpenAI manquante'
-        };
-      }
-
-      await this.initOpenAI();
-      
-      // Test simple avec une génération courte
-      const testResult = await this.generateContent({
-        type: 'product_description',
-        context: {
-          title: 'Test de connexion',
-          niche: 'Test'
-        },
-        maxLength: 50
-      });
-
-      if (testResult.success) {
-        return {
-          success: true,
-          message: `Connexion OpenAI OK (${testResult.tokensUsed || 0} tokens utilisés)`
-        };
-      } else {
-        return {
-          success: false,
-          message: testResult.error || 'Erreur test OpenAI'
-        };
-      }
-
-    } catch (error) {
-      return {
-        success: false,
-        message: error instanceof Error ? error.message : 'Erreur de test inconnue'
-      };
-    }
-  }
 }
 
 /**

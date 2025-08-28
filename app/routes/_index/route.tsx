@@ -22,34 +22,31 @@ export default function App() {
   return (
     <div className={styles.index}>
       <div className={styles.content}>
-        <h1 className={styles.heading}>A short heading about [your app]</h1>
+        <h1 className={styles.heading}>Lance ton E-com - Installation automatique</h1>
         <p className={styles.text}>
-          A tagline about [your app] that describes your value proposition.
+          La solution complète pour créer votre boutique Shopify en quelques minutes
         </p>
         {showForm && (
           <Form className={styles.form} method="post" action="/auth/login">
             <label className={styles.label}>
-              <span>Shop domain</span>
+              <span>Domaine de la boutique</span>
               <input className={styles.input} type="text" name="shop" />
-              <span>e.g: my-shop-domain.myshopify.com</span>
+              <span>ex: ma-boutique.myshopify.com</span>
             </label>
             <button className={styles.button} type="submit">
-              Log in
+              Se connecter
             </button>
           </Form>
         )}
         <ul className={styles.list}>
           <li>
-            <strong>Product feature</strong>. Some detail about your feature and
-            its benefit to your customer.
+            <strong>Installation complète</strong>. Import de produits, création de collections et pages en un clic
           </li>
           <li>
-            <strong>Product feature</strong>. Some detail about your feature and
-            its benefit to your customer.
+            <strong>9 niches disponibles</strong>. Beauté, Bébé, Fitness, Gaming, Mobilier, Animaux et plus
           </li>
           <li>
-            <strong>Product feature</strong>. Some detail about your feature and
-            its benefit to your customer.
+            <strong>Tracking intégré</strong>. Suivez vos installations et performances en temps réel
           </li>
         </ul>
       </div>

@@ -3,6 +3,8 @@
  * @module services/shopify/collections
  */
 
+import { ImportResult } from '../../utils/types.server';
+
 export interface CollectionCreateOptions {
   title: string;
   description?: string;
@@ -18,16 +20,6 @@ export interface CollectionRule {
   condition: string;
 }
 
-export interface CollectionsImportResult {
-  success: boolean;
-  message: string;
-  stats?: {
-    collectionsCreated: number;
-    productsAdded: number;
-    duration: number;
-  };
-  error?: string;
-}
 
 /**
  * Service de gestion des collections Shopify
@@ -44,7 +36,7 @@ export class CollectionsService {
   /**
    * Créer les collections de base pour une niche
    */
-  async createBasicCollections(niche: string): Promise<CollectionsImportResult> {
+  async createBasicCollections(niche: string): Promise<ImportResult> {
     const startTime = Date.now();
     
     try {
@@ -73,8 +65,9 @@ export class CollectionsService {
         success: collectionsCreated > 0,
         message: `${collectionsCreated} collections créées`,
         stats: {
-          collectionsCreated,
-          productsAdded,
+          total: collections.length,
+          created: collectionsCreated,
+          failed: collections.length - collectionsCreated,
           duration
         }
       };
@@ -87,7 +80,7 @@ export class CollectionsService {
         success: false,
         message: 'Échec de la création des collections',
         error: error instanceof Error ? error.message : 'Erreur inconnue',
-        stats: { collectionsCreated: 0, productsAdded: 0, duration }
+        stats: { total: 0, created: 0, failed: 0, duration }
       };
     }
   }
@@ -323,96 +316,7 @@ export class CollectionsService {
     };
   }
 
-  /**
-   * Ajouter des produits à une collection manuelle
-   */
-  async addProductsToCollection(collectionId: string, productIds: string[]): Promise<boolean> {
-    const mutation = `
-      mutation collectionAddProducts($id: ID!, $productIds: [ID!]!) {
-        collectionAddProducts(id: $id, productIds: $productIds) {
-          collection {
-            id
-            productsCount
-          }
-          userErrors {
-            field
-            message
-          }
-        }
-      }
-    `;
 
-    try {
-      const response = await this.admin.graphql(mutation, {
-        variables: {
-          id: collectionId,
-          productIds
-        }
-      });
-
-      const result = response.body.data.collectionAddProducts;
-      
-      if (result.userErrors && result.userErrors.length > 0) {
-        console.error('Erreur ajout produits:', result.userErrors);
-        return false;
-      }
-
-      return true;
-    } catch (error) {
-      console.error('Erreur GraphQL ajout produits:', error);
-      return false;
-    }
-  }
-
-  /**
-   * Obtenir les statistiques des collections
-   */
-  async getCollectionStats(): Promise<{
-    totalCollections: number;
-    smartCollections: number;
-    manualCollections: number;
-  }> {
-    const query = `
-      query {
-        collections(first: 100) {
-          edges {
-            node {
-              id
-              ruleSet {
-                rules {
-                  column
-                }
-              }
-            }
-          }
-        }
-      }
-    `;
-
-    try {
-      const response = await this.admin.graphql(query);
-      const collections = response.body.data.collections.edges;
-      
-      const totalCollections = collections.length;
-      const smartCollections = collections.filter((c: any) => 
-        c.node.ruleSet && c.node.ruleSet.rules.length > 0
-      ).length;
-      const manualCollections = totalCollections - smartCollections;
-
-      return {
-        totalCollections,
-        smartCollections,
-        manualCollections
-      };
-    } catch (error) {
-      console.error('Erreur récupération stats collections:', error);
-      return {
-        totalCollections: 0,
-        smartCollections: 0,
-        manualCollections: 0
-      };
-    }
-  }
 }
 
 /**

@@ -3,6 +3,8 @@
  * @module services/external/google-drive
  */
 
+import { createLogger } from '../../utils/logger.server';
+
 export interface GoogleDriveConfig {
   clientId: string;
   clientSecret: string;
@@ -34,6 +36,7 @@ export interface DriveFileResult {
  */
 export class GoogleDriveService {
   private config: GoogleDriveConfig;
+  private logger = createLogger('GoogleDrive');
 
   constructor(config: GoogleDriveConfig) {
     this.config = config;
@@ -46,7 +49,7 @@ export class GoogleDriveService {
     const startTime = Date.now();
     
     try {
-      console.log(`[GoogleDrive] Récupération fichier: ${fileId}`);
+      this.logger.debug(`Récupération fichier: ${fileId}`);
       
       // Si on a un WebService configuré, l'utiliser
       if (this.config.webServiceUrl && this.config.apiKey) {
@@ -58,7 +61,7 @@ export class GoogleDriveService {
       
     } catch (error) {
       const duration = Date.now() - startTime;
-      console.error(`[GoogleDrive] Erreur récupération fichier ${fileId}:`, error);
+      this.logger.error(`Erreur récupération fichier ${fileId}:`, error);
       
       return {
         success: false,
@@ -226,39 +229,6 @@ export class GoogleDriveService {
   }
 
   /**
-   * Récupérer plusieurs fichiers en parallèle
-   */
-  async getFiles(fileIds: string[], includeContent: boolean = true): Promise<Map<string, DriveFileResult>> {
-    console.log(`[GoogleDrive] Récupération batch de ${fileIds.length} fichiers`);
-    
-    const results = new Map<string, DriveFileResult>();
-    
-    // Traiter par batches pour éviter de surcharger l'API
-    const batchSize = 5;
-    for (let i = 0; i < fileIds.length; i += batchSize) {
-      const batch = fileIds.slice(i, i + batchSize);
-      
-      const batchPromises = batch.map(async (fileId) => {
-        const result = await this.getFile(fileId, includeContent);
-        return { fileId, result };
-      });
-      
-      const batchResults = await Promise.all(batchPromises);
-      
-      for (const { fileId, result } of batchResults) {
-        results.set(fileId, result);
-      }
-      
-      // Pause entre les batches
-      if (i + batchSize < fileIds.length) {
-        await new Promise(resolve => setTimeout(resolve, 1000));
-      }
-    }
-    
-    return results;
-  }
-
-  /**
    * Vérifier la configuration du service
    */
   isConfigured(): boolean {
@@ -268,42 +238,6 @@ export class GoogleDriveService {
     );
   }
 
-  /**
-   * Tester la connexion au service
-   */
-  async testConnection(): Promise<{ success: boolean; message: string }> {
-    try {
-      if (!this.isConfigured()) {
-        return {
-          success: false,
-          message: 'Configuration manquante'
-        };
-      }
-
-      // Tenter de récupérer un fichier test (sans contenu)
-      const testFileId = '1test'; // ID fictif pour tester la connectivité
-      const result = await this.getFile(testFileId, false);
-      
-      // On s'attend à une erreur (fichier inexistant), mais pas d'erreur de connexion
-      if (result.error && !result.error.includes('not found') && !result.error.includes('404')) {
-        return {
-          success: false,
-          message: `Erreur de connexion: ${result.error}`
-        };
-      }
-      
-      return {
-        success: true,
-        message: 'Connexion Google Drive OK'
-      };
-
-    } catch (error) {
-      return {
-        success: false,
-        message: error instanceof Error ? error.message : 'Erreur de test inconnue'
-      };
-    }
-  }
 }
 
 /**

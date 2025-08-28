@@ -10,6 +10,8 @@ import { clientProcessor, createInstaller } from '../services/automation/install
 import type { ClientInput } from '../services/automation/installer.server';
 
 export async function action({ request }: ActionFunctionArgs) {
+  const { createLogger } = await import('../utils/logger.server');
+  const logger = createLogger('InstallAPI');
   // Seules les requêtes POST sont acceptées
   if (request.method !== 'POST') {
     return json({
